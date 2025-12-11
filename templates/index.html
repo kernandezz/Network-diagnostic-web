@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width; initial-scale=1.0">
+    <title>Medidor de Calidad de Red</title>
+    <style>
+        body {
+            font-family: Arial;
+            sans-serif;
+            background-color: #333; /* Gris oscuro */
+            color: #eee;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .contenedor {
+            background-color: #222;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0; 0; 0; 0.2);
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+        }
+        h1 {
+            color: #f44336; /* Rojo */
+            margin-bottom: 20px;
+        }
+        .botones button {
+            background-color: #f44336; /* Rojo */
+            color: white;
+            padding: 12px 20px;
+            margin: 10px 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s ease;
+            width: 180px;
+        }
+        .botones button:hover {
+            background-color: #d32f2f; /* Rojo más oscuro al pasar el mouse */
+        }
+        .resultados {
+            margin-top: 30px;
+            text-align: left;
+            border-top: 1px solid #555;
+            padding-top: 20px;
+        }
+        .resultados h2 {
+            color: #f44336;
+            margin-bottom: 15px;
+        }
+        .resultados div {
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+        .resultados strong {
+            color: #fff;
+        }
+        .recomendaciones {
+            margin-top: 30px;
+            text-align: left;
+            border-top: 1px solid #555;
+            padding-top: 20px;
+        }
+        .recomendaciones h2 {
+            color: #f44336;
+            margin-bottom: 15px;
+        }
+        .recomendaciones ul {
+            list-style: none;
+            padding: 0;
+        }
+        .recomendaciones li {
+            margin-bottom: 8px;
+            font-size: 1.1em;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>Medidor de Calidad de Red</h1>
+
+        <div class="botones">
+            <button onclick="ejecutarTodo()">Ejecutar Todas las Pruebas</button>
+            <button onclick="medirPing()">Medir Latencia (Ping)</button>
+            <button onclick="medirJitter()">Medir Jitter y Pérdida</button>
+            <button onclick="medirDescarga()">Medir Velocidad de Descarga</button>
+            <button onclick="medirSubida()">Medir Velocidad de Subida</button>
+        </div>
+
+        <div class="resultados" id="resultados">
+            <h2>Resultados:</h2>
+            <div id="latencia"></div>
+            <div id="fluctuacion"></div>
+            <div id="perdida_paquetes"></div>
+            <div id="descarga"></div>
+            <div id="subida"></div>
+            <div id="error"></div>
+        </div>
+
+        <div class="recomendaciones" id="recomendaciones">
+            <h2>Recomendaciones:</h2>
+            <ul id="lista-recomendaciones">
+                </ul>
+        </div>
+    </div>
+
+    <script>
+        async function obtenerDatos(endpoint, mapeoResultado) {
+            document.getElementById('error').innerText = ''; // Limpiar errores anteriores
+            
+            // Limpiar todos los resultados y recomendaciones
+            const divsResultado = ['latencia', 'fluctuacion', 'perdida_paquetes', 'descarga', 'subida'];
+            divsResultado.forEach(id => {
+                const div = document.getElementById(id);
+                if (div) div.innerText = '';
+            });
+            document.getElementById('lista-recomendaciones').innerHTML = '';
+
+            try {
+                const respuesta = await fetch(endpoint);
+                const datos = await respuesta.json();
+
+                if (datos.error) {
+                    document.getElementById('error').innerText = `Error: ${datos.error}`;
+                } else {
+                    // Mapeo general para resultados individuales o todo
+                    if (datos.latencia !== undefined) {
+                        document.getElementById('latencia').innerText = `Latencia Promedio: ${datos.latencia} ms`;
+                    } else if (datos.jitter !== undefined) {
+                        document.getElementById('fluctuacion').innerText = `Fluctuación Estimada: ${datos.jitter.toFixed(2)} ms`;
+                    } else if (datos.descarga !== undefined) {
+                        document.getElementById('descarga').innerText = `Velocidad de Descarga: ${datos.descarga} Mbps`;
+                    } else if (datos.subida !== undefined) {
+                        document.getElementById('subida').innerText = `Velocidad de Subida: ${datos.subida} Mbps`;
+                    }
+                    
+                    // Manejo específico para "Ejecutar Todas las Pruebas"
+                    if (endpoint === '/api/ejecutar_todo') {
+                        document.getElementById('latencia').innerText = `Latencia Promedio: ${datos.latencia} ms`;
+                        document.getElementById('fluctuacion').innerText = `Fluctuación Estimada: ${datos.jitter.toFixed(2)} ms`;
+                        
+                        // Combinar pérdida de ping y jitter en una sola métrica
+                        const perdidaTotal = (datos.perdida_ping + datos.perdida_jitter) / 2; 
+                        document.getElementById('perdida_paquetes').innerText = `Pérdida de Paquetes: ${perdidaTotal.toFixed(2)} %`;
+                        
+                        document.getElementById('descarga').innerText = `Velocidad de Descarga: ${datos.descarga} Mbps`;
+                        document.getElementById('subida').innerText = `Velocidad de Subida: ${datos.subida} Mbps`;
+
+                        // Mostrar recomendaciones
+                        if (datos.recomendaciones && Array.isArray(datos.recomendaciones)) {
+                            const listaUl = document.getElementById('lista-recomendaciones');
+                            datos.recomendaciones.forEach(recomendacion => {
+                                const elementoLi = document.createElement('li');
+                                elementoLi.innerText = recomendacion;
+                                listaUl.appendChild(elementoLi);
+                            });
+                        }
+                    } else if (endpoint === '/api/ping' && datos.perdida !== undefined) {
+                        // Para ping individual, solo muestra la pérdida del ping
+                        document.getElementById('perdida_paquetes').innerText = `Pérdida de Paquetes (Ping): ${datos.perdida} %`;
+                    } else if (endpoint === '/api/jitter_perdida' && datos.perdida !== undefined) {
+                        // Para jitter y pérdida individual, solo muestra la pérdida del jitter
+                        document.getElementById('perdida_paquetes').innerText = `Pérdida de Paquetes (Jitter): ${datos.perdida} %`;
+                    }
+                }
+            } catch (error) {
+                document.getElementById('error').innerText = `Error de conexión: ${error}`;
+            }
+        }
+
+        function ejecutarTodo() {
+            obtenerDatos('/api/ejecutar_todo');
+        }
+
+        function medirPing() {
+            obtenerDatos('/api/ping');
+        }
+
+        function medirJitter() {
+            obtenerDatos('/api/jitter_perdida');
+        }
+
+        function medirDescarga() {
+            obtenerDatos('/api/descarga');
+        }
+
+        function medirSubida() {
+            obtenerDatos('/api/subida');
+        }
+    </script>
+</body>
+</html>
